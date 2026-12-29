@@ -1,0 +1,9 @@
+name: gulfstream_20261222
+sensor: n20              # snpp | n20 | n21      (or --sensor on the command line)
+source: earthaccess      # earthaccess | aws     (or --source)
+window: ["2026-12-22T16:30", "2026-12-22T19:30"]   # UTC; the best overpass in it is used
+# granule: {n20: "2026-12-22T18:24"}               # optional: name the overpass per sensor
+box: [-79.0, -66.0, 31.0, 41.5]                    # lon0, lon1, lat0, lat1
+max_satzen: 60.0
+water_buffer_cells: 2
+co2_ppmv: 428.0

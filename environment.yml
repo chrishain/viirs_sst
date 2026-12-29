@@ -1,0 +1,17 @@
+name: viirs_sst
+channels: [conda-forge]
+dependencies:
+  - python=3.12
+  - numpy
+  - scipy
+  - xarray
+  - netcdf4
+  - h5py
+  - eccodes
+  - python-eccodes
+  - pyproj
+  - pyyaml
+  - requests
+  - earthaccess
+  - matplotlib
+  - pytest

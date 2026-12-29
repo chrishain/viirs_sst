@@ -1,0 +1,8 @@
+name: gulfstream_20260314
+sensor: snpp             # Suomi NPP ended on 2026-11-02; it needs source earthaccess
+source: earthaccess
+window: ["2026-03-14T16:30", "2026-03-14T19:30"]
+box: [-79.0, -66.0, 31.0, 41.5]
+max_satzen: 60.0
+water_buffer_cells: 2
+co2_ppmv: 428.0
