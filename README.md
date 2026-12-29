@@ -43,6 +43,15 @@ It prints PASS or FAIL for each check and writes nothing if one fails. Copy `rtt
 Use pixels with `quality_level` 3; 2 is usable with care (near cloud or land, or strongly variable, which includes
 fronts).
 
+## Looking at a case
+
+    python scripts/plot_case.py $C                                  # brightness temperature only, until SST exists
+    python scripts/plot_case.py $C --zoom -75.5 -73.5 35.5 37.2     # full 375 m detail
+    python scripts/plot_case.py $C --surrogate                      # the testing-only SST
+
+Draws raw I5 brightness temperature and SST on one color scale, SST minus BT, and quality level. `--range MIN MAX` fixes
+the color limits so cases can be compared. PNGs are written to the case folder.
+
 ## Testing without RTTOV
 
     python scripts/run_surrogate.py $C
