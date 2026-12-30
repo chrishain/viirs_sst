@@ -22,7 +22,7 @@ def fetch(case, start):
         if len(found) != 1:
             sys.exit(f"expected one {role} file for {start}, found {len(found)}")
         out += found
-    return io_nasa.download(out, case.dir / "mband")
+    return io_nasa.download(out, case.viirs_dir / "mband")
 
 
 def xyz(lon, lat):
@@ -48,10 +48,10 @@ def main():
     match = xr.open_dataset(case.dir / "acspo_match.nc").load()
     out = xr.open_dataset(case.dir / "rttov_out.nc").load()
     import json
-    sel = json.loads((case.dir / "selection.json").read_text())
+    sel = json.loads((case.viirs_dir / "selection.json").read_text())
     mod, modgeo = fetch(case, datetime.fromisoformat(sel["start"]))
     geo = io_nasa.read_geo(modgeo)
-    img = case.dir / "viirs" / sel["files"]["img"]
+    img = case.viirs_dir / "viirs" / sel["files"]["img"]
     bt = {"I5": mean2x2(io_nasa.read_bt(img)), "M15": io_nasa.read_bt(mod, "M15"), "M16": io_nasa.read_bt(mod, "M16")}
 
     # ACSPO pixels are M-band pixels: find each one in the granule.

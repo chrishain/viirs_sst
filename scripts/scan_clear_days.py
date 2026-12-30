@@ -24,8 +24,9 @@ def one(t):
 
 a, b = (datetime.strptime(s, "%Y%m%d") for s in (start, end))
 days = [a + timedelta(days=k, hours=hour) for k in range((b - a).days + 1)]
+first = one(days[0])      # ecCodes loads its tables here; doing that in several threads at once can crash it
 with ThreadPoolExecutor(6) as ex:
-    res = list(ex.map(one, days))
+    res = [first, *ex.map(one, days[1:])]
 bad = [r for r in res if r[1] is None]
 print("failed:", len(bad), bad[:3])
 for t, c, w in sorted((r for r in res if r[1] is not None), key=lambda r: -r[1])[:12]:

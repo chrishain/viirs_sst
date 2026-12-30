@@ -144,3 +144,41 @@ def test_time_interpolation():
     assert np.allclose(m.t - a.t, 1.0)
     with pytest.raises(ValueError):
         rt.interp_time(a, b, t0 + timedelta(hours=2))
+
+
+def test_gfs_cycle_and_vertical_interpolation():
+    from datetime import datetime
+    from viirs_sst import io_gfs
+    assert io_gfs.cycle_for(datetime(2026, 6, 10, 21)) == (datetime(2026, 6, 10, 18), 3)
+    lev = np.array(io_gfs.LEVELS, "f8")[:, None] * 100
+    f_t, f_q = (lambda p: 300 + 25 * np.log(p / 1e5)), (lambda p: 0.015 * (p / 1e5) ** 3)
+    psfc = np.array([101500.0, 96000.0])            # the second column buries 1000 and 975 hPa
+    t, q = np.repeat(f_t(lev), 2, 1), np.repeat(f_q(lev), 2, 1)
+    t[:2, 1], q[:2, 1] = 999.0, 0.5                 # invented values that must never be used
+    p = np.array([[101400.0, 95990.0], [100800.0, 95500.0], [93700.0, 93700.0], [60000.0, 60000.0], [2100.0, 2100.0]])
+    ti, qi = io_gfs.to_pressures(p, psfc, t, q, f_t(psfc), f_q(psfc))
+    assert np.allclose(ti, f_t(p), atol=1e-6) and np.allclose(qi, f_q(p), rtol=1e-6)
+    below, _ = io_gfs.to_pressures(psfc[None] + 500, psfc, t, q, f_t(psfc), f_q(psfc))
+    assert np.allclose(below, f_t(psfc))            # below the GFS surface the 2 m value is held
+
+
+def test_gfs_results_have_their_own_folder(tmp_path):
+    from viirs_sst.case import Case
+    cfg = tmp_path / "c.yml"
+    cfg.write_text("name: x\nsensor: n20\nbox: [0, 1, 0, 1]\n")
+    h, g = Case.load(cfg), Case.load(cfg, atmosphere="gfs")
+    assert h.dir == h.viirs_dir == g.viirs_dir and g.dir.name == "n20_earthaccess_gfs"
+
+
+def test_gfs_window_covers_every_hrrr_column():
+    from pathlib import Path
+    from viirs_sst import io_gfs
+    from viirs_sst.case import Case
+    c = Case.load(Path(__file__).parents[1] / "config/case_pacific_20260610.yml")
+    b = c.hrrr_bounds()
+    axis = lambda lo, hi: np.arange(np.floor(lo) - 1, np.ceil(hi) + 1.25, 0.25)
+    gfs = xr.Dataset(coords={"lon": axis(*b[:2]), "lat": axis(*b[2:])})
+    i0, i1, j0, j1 = c.hrrr_box()
+    lon, lat = HRRR.lonlat(*np.meshgrid(np.arange(i0, i1), np.arange(j0, j1)))
+    _, _, w = io_gfs.corners(gfs, lon.ravel(), lat.ravel())
+    assert w.min() >= 0 and np.allclose(w.sum(0), 1)

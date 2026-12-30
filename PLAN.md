@@ -219,7 +219,24 @@ On Windows, a **surrogate** (simple absorption model) writes the same `rttov_out
 - **What is left:** once humidity makes M15 match ACSPO, M16 and I5 both read 0.2 to 0.3 K colder than RTTOV predicts over warm, moist water, and about 0 over cool West Coast water. A 0.1 K error in M16 moves the result by 0.2 to 0.4 K, more as vapour rises, which is why the offset grows.
 - **Two causes fit:** (a) RTTOV absorbing about 6 to 7% too little in M16 and I5 relative to M15 (rms misfit 0.24 to 0.12 K), or (b) a relative calibration error of about 0.2 K (to 0.15 K). (a) fits somewhat better but this does not prove it, because warm water and moist air occur together.
 - **Buoys:** exact solution +0.29 K overall and +0.77 K above 30 mm (12 buoys). With (a) +0.08 and -0.05 K; with (b) -0.12 and +0.10 K. They support a channel mismatch but cannot choose between causes.
-- **To separate them:** warm water under dry air, and the same water seen at different view angles.
+- **February 2026 test, warm Gulf water under 5-17 mm of vapour** (7, 22 and 23 February): not decisive. The M16 leftover against ACSPO stays at -0.18 to -0.31 K over warm water, as (b) predicts (-0.19), where (a) predicts about -0.11. But in dry air a reference 0.3 K too cold shifts the leftover by 0.16 K, and on 23 February ACSPO was about that far below the buoys. With buoys alone for both the fit (59) and the test (31), February shows -0.09 K; (b) predicts -0.12 and (a) -0.06, both within the 90% range.
+- **What the buoys suggest:** a leftover near -0.1 K at every vapour below 30 mm and -0.23 K above it (11 buoys), so perhaps some of each. More moist buoys would help more than more dry scenes.
+- In the dry February scenes I5 alone is already good against 36 buoys (standard deviation 0.12 to 0.26 K by scene, medians -0.10 to -0.31 K).
+
+**GFS against HRRR** (`--atmosphere gfs`; four NOAA-20 scenes, identical pixels). HRRR's grid, pressures and land mask are kept; temperature, humidity and wind come from GFS 0.25 degree fields. GFS columns reproduce GFS's own precipitable water to 0.4% in the median. Values are minus ACSPO as skin, median (robust spread) [K].
+
+| Scene | I5, HRRR | I5, GFS | I5 adjusted, HRRR | I5 adjusted, GFS |
+|---|---|---|---|---|
+| Gulf Stream 22 Dec | -0.01 (0.55) | +0.07 (0.46) | +0.43 (0.27) | +0.37 (0.27) |
+| Gulf 27 Jun | -0.18 (1.37) | +0.67 (1.03) | +0.99 (0.49) | +0.72 (0.34) |
+| Gulf 7 Jul | -0.26 (1.95) | +0.77 (1.34) | +0.77 (0.39) | +0.61 (0.34) |
+| West Coast 10 Jun | -0.34 (0.33) | -0.36 (0.29) | -0.24 (0.44) | -0.25 (0.40) |
+
+- GFS has the smaller I5 spread in all four scenes, by 12 to 31%, but a warmer median in the moist ones. Smoothing HRRR to 25-100 km recovers only part of that (at most 5% of the spread on 7 July, 4 to 16% on 27 June), so it is not just that GFS is smoother.
+- Total vapour differs by 5 to 10% rms between the models, in line with the 10% humidity error assumed. They share observations, so this is a lower limit.
+- December cold bias in dry air: GFS is moister there (+17% at 5-8 mm) and reduces I5's bias from -0.83 to -0.61 K at 5-8 mm and from -0.54 to -0.50 K at 10-12 mm. At the seven buoys below 12 mm it changes nothing (-0.74 K with HRRR, -0.77 K with GFS). HRRR is not the main cause.
+- The warm offset after the humidity adjustment remains with GFS, which supports a channel mismatch rather than HRRR as its cause.
+- Four scenes, and only 8 usable buoys in the moist ones: not enough to replace HRRR as the default.
 
 ## 7. Validation
 

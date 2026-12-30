@@ -4,7 +4,7 @@ from viirs_sst import cli, rt_interface as rt
 
 case = cli.load(cli.case_parser(__doc__).parse_args())
 scene, c, sel = case.scene(), case.cfg, case.selection()
-ds = rt.make_input(case.hrrr(scene.time), vars(scene), c["max_satzen"], c["water_buffer_cells"], c["co2_ppmv"])
+ds = rt.make_input(case.atmosphere(scene.time), vars(scene), c["max_satzen"], c["water_buffer_cells"], c["co2_ppmv"])
 ds.attrs |= {"case": c["name"], "sensor": sel["sensor"], "source": sel["source"], "overpass": sel["start"],
              "box_time": scene.time.isoformat(), "granule": sel["files"]["img"]}
 problems = rt.check_input(ds)

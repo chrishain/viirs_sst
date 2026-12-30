@@ -1,7 +1,7 @@
 # VIIRS I5 375 m SST
 
 Design and phases: [PLAN.md](PLAN.md). The whole chain, including RTTOV 14.1, has been run for all three
-sensors. Ten NOAA-20 scenes have been compared with NOAA's ACSPO SST and
+sensors. Thirteen NOAA-20 scenes have been compared with NOAA's ACSPO SST and
 buoys (see PLAN.md). I5 alone works in dry to moderate air; in moist air (above about 30 mm of water vapour) errors of
 several K are normal until the planned M15/M16 correction is built. Check `sst_uncertainty`.
 
@@ -73,7 +73,9 @@ show whether a difference belongs to I5 or to the atmosphere.
 and iQuam drifters. The iQuam file is about 450 MB a month; the script says where to put it.
 
 `bash scripts/check_case.sh $C` runs everything for one case (Git Bash, RTTOV in WSL), and
-`python scripts/pool_checks.py 'data/*_20260[67]*/n20_earthaccess'` combines cases. `scripts/rank_acspo.py` finds clear days
+`python scripts/pool_checks.py 'data/*_20260[67]*/n20_earthaccess'` combines cases. Add `--atmosphere gfs` to use GFS
+temperature and humidity instead of HRRR's (results go to a `..._gfs` folder); `scripts/compare_atmospheres.py` then
+compares the two on the same pixels. `scripts/rank_acspo.py` finds clear days
 for any archived date.
 
 ## Testing without RTTOV
