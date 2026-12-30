@@ -39,6 +39,7 @@ class Scene:
     cloud: np.ndarray            # 0 clear, 1 probably clear, 2 probably cloudy, 3 cloudy
     water_type: np.ndarray | None    # NASA land_water_mask classes; None from aws
     cloud_source: str
+    window: tuple | None = None      # (rows, columns) of the I-band granule this was cut from
 
 
 def _overlap(lon, lat, box):
@@ -138,4 +139,4 @@ def read(sensor, source, files, box, start=None):
         time = (start or io_viirs.parse_name(str(files["img"]))[0]) + timedelta(
             seconds=1.78 * (w[0].start + w[0].stop) / 2 / SCAN)
     return Scene(sensor, source, time, *(g[k][w].copy() for k in ("lat", "lon", "satzen", "solzen")),
-                 bt, cloud, water, label)
+                 bt, cloud, water, label, w)

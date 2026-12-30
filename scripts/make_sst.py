@@ -2,10 +2,11 @@
 import sys
 import numpy as np
 import xarray as xr
-from viirs_sst import cli, product, rt_interface as rt
+from viirs_sst import cli, humidity, product, rt_interface as rt
 from viirs_sst.grid import HRRR
 
 p = cli.case_parser(__doc__)
+p.add_argument("--correct", action="store_true", help="correct the humidity with M15 and M16; writes sst_corrected_*.nc")
 p.add_argument("--surrogate", action="store_true", help="TESTING ONLY: use rttov_out_SURROGATE.nc")
 args = p.parse_args()
 case = cli.load(args)
@@ -28,6 +29,16 @@ if scene.water_type is None:                     # aws has no 375 m land mask: f
     j = np.clip(np.rint(np.nan_to_num(j, nan=0)) - int(h.j[0]), 0, h.sizes["j"] - 1).astype(int)
     land = h.values[j, i] > 0.5
 c = case.cfg
+if args.correct:
+    opt = humidity.Options(**(c.get("correction") or {}))
+    sol = humidity.solve(out, *humidity.clear_mband(scene, case.mband(scene), c["max_satzen"]), opt)
+    w = out.is_water.values == 1
+    print("humidity correction over water, 5/50/95%:", *(f"{100 * np.expm1(x):+.0f}%" for x in np.percentile(sol["lnq"][w], [5, 50, 95])),
+          f" weight of M15/M16: median {np.median(sol['weight'][w]):.2f}")
+    out = humidity.apply(out, sol)
+    out.attrs["humidity"] = f"{c['atmosphere']} corrected with M15 and M16, {opt}"
+    scene.bt = scene.bt - np.float32(opt.bt_bias_k.get("I5", 0.0))
+    tag = "_corrected" + tag
 sw = product.swath(scene, out, c["max_satzen"], c.get("mask"), c.get("errors"), land)
 i0, i1, j0, j1 = case.hrrr_box(pad=0)
 gr = product.to_grid(sw, (i0 * 8, i1 * 8, j0 * 8, j1 * 8))

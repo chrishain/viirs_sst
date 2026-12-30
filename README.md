@@ -3,7 +3,8 @@
 Design and phases: [PLAN.md](PLAN.md). The whole chain, including RTTOV 14.1, has been run for all three
 sensors. Thirteen NOAA-20 scenes have been compared with NOAA's ACSPO SST and
 buoys (see PLAN.md). I5 alone works in dry to moderate air; in moist air (above about 30 mm of water vapour) errors of
-several K are normal until the planned M15/M16 correction is built. Check `sst_uncertainty`.
+several K are normal unless the M15/M16 humidity correction is used (`make_sst.py --correct`). Corrected SST still runs warm in moist
+air, by about 0.8 K against ACSPO. Check `sst_uncertainty`.
 
 ## Setup
 
@@ -47,6 +48,12 @@ It prints PASS or FAIL for each check and writes nothing if one fails. Copy `rtt
 
     python scripts/make_sst.py $C --sensor n20      # sst_swath.nc and sst_grid375m.nc
 
+    python scripts/make_sst.py $C --sensor n20 --correct      # sst_corrected_swath.nc and sst_corrected_grid375m.nc
+
+`--correct` adjusts the weather model's humidity until M15 and M16 give the same SST, then uses it for I5 (NASA source only; downloads
+about 235 MB once). Use it for moist air, where the uncorrected SST can be several K out. `humidity_correction` in the file is the
+change in ln(humidity). `rttov_out.nc` files made before the correction existed must be remade with RTTOV.
+
 Use pixels with `quality_level` 3; 2 is usable with care (near cloud or land, or strongly variable, which includes
 fronts).
 
@@ -54,6 +61,7 @@ fronts).
 
     python scripts/plot_case.py $C                                  # brightness temperature only, until SST exists
     python scripts/plot_case.py $C --zoom -75.5 -73.5 35.5 37.2     # full 375 m detail
+    python scripts/plot_case.py $C --corrected                      # SST with the humidity correction
     python scripts/plot_case.py $C --surrogate                      # the testing-only SST
 
 Draws raw I5 brightness temperature and SST on one color scale, SST minus BT, and quality level. `--range MIN MAX` fixes
@@ -75,7 +83,8 @@ and iQuam drifters. The iQuam file is about 450 MB a month; the script says wher
 `bash scripts/check_case.sh $C` runs everything for one case (Git Bash, RTTOV in WSL), and
 `python scripts/pool_checks.py 'data/*_20260[67]*/n20_earthaccess'` combines cases. Add `--atmosphere gfs` to use GFS
 temperature and humidity instead of HRRR's (results go to a `..._gfs` folder); `scripts/compare_atmospheres.py` then
-compares the two on the same pixels. `scripts/rank_acspo.py` finds clear days
+compares the two on the same pixels. `scripts/compare_correction.py 'data/*/n20_earthaccess'` compares SST with and without the
+humidity correction. `scripts/rank_acspo.py` finds clear days
 for any archived date.
 
 ## Testing without RTTOV

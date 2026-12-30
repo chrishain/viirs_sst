@@ -77,7 +77,7 @@ def make_profiles(pyrttov, ds, date):
 
 
 def run_batch(pyrttov, r, ds, date, order):
-    """Forward run for the inversion terms, plus one each with humidity and temperature perturbed."""
+    """Forward run for the inversion terms, the same with humidity and temperature perturbed, and at each humidity node."""
     def forward(d):
         r.Profiles = make_profiles(pyrttov, d, date)
         r.runDirect()
@@ -86,7 +86,9 @@ def run_batch(pyrttov, r, ds, date, order):
                "rad_clear": r.RadClear, "bt_clear": r.BtClear}
         return {k: np.array(v, "f8")[:, order] for k, v in out.items()}      # copies, before the next run
 
-    return rt.add_sensitivities(forward(ds), {n: (h, forward(d)) for n, h, d in rt.perturbed(ds)})
+    base = forward(ds)
+    return (rt.humidity_grid(ds, base, forward)
+            | rt.add_sensitivities(base, {n: (h, forward(d)) for n, h, d in rt.perturbed(ds)}))
 
 
 def main(argv=None):

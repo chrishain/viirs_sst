@@ -1,6 +1,6 @@
 # Plan: 375 m SST from VIIRS I5 over the HRRR domain
 
-Status, 2026-12-30: Phases 0 to 3 done. RTTOV 14.1 runs in WSL on the same PC. Ten NOAA-20 scenes have been compared with ACSPO and buoys. Next is Stage B, which moist scenes need; its warm offset has been traced to a mismatch between M15 and the other two channels, cause not yet settled. Items marked **[verify]** are not confirmed and have a check assigned to a phase.
+Status, 2026-12-30: Phases 0 to 3 done. RTTOV 14.1 runs in WSL on the same PC. Stage B, the M15/M16 humidity correction, is built and tested on thirteen NOAA-20 scenes against ACSPO and buoys. A warm offset remains in moist air; it has been traced to a mismatch between M15 and the other two channels, cause not yet settled. Items marked **[verify]** are not confirmed and have a check assigned to a phase.
 
 ## 1. Summary
 
@@ -42,7 +42,14 @@ Single-layer toy model, 877.64 cm-1, e = 0.985. These are for sizing only; RTTOV
 
 ### Stage B: water vapour correction
 
-RTTOV also simulates M15 and M16 for each column. In windows of about 10-25 km, solve for a humidity scale factor `g` that makes I5, M15 and M16 give one consistent SST. Smooth `g`, constrain it towards 1, and apply it to the I5 inversion.
+Built in `src/viirs_sst/humidity.py`; run with `make_sst.py --correct`. RTTOV also simulates M15 and M16 for each column, at six humidities. Humidity in the troposphere is scaled by exp(g), and g is the value that makes M15 and M16 give the same SST:
+
+1. Average clear M15 and M16 pixels over each 3 km HRRR column. "Probably clear" pixels count 5%, so they matter only where nothing better is near.
+2. Compute D(g) = SST(M15) - SST(M16) at 61 values of g, interpolating RTTOV's own runs (within 0.02 K for I5), so nothing is linearised.
+3. Average D over 15 km and minimise D^2/sigma_D^2 + g^2/0.2^2. With little evidence, g stays at 0 (the weather model).
+4. Apply g to the I5 inversion. The remaining humidity uncertainty and the compensation of air temperature errors go into `sst_uncertainty`.
+
+I5 is not used in the solution. g beyond +-0.5, or changing by more than 0.1 between columns, is flagged `humidity_suspect` and capped at quality 2. An optional `correction: {bt_bias_k: {M16: ..., I5: ...}}` in the case file removes a known channel bias; it is off, because the cause of the M15 mismatch is not settled.
 
 M15/M16 noise is only 0.02-0.03 K at 300 K, so they constrain the correction well, while I5 still supplies the 375 m detail. There is precedent: Cornillon et al. (AGU 2014) combined M-band atmospheric correction with I-band radiances and reported quality similar to the M-band SST.
 
@@ -83,7 +90,7 @@ Target **v14.1**. Its profile interface differs from v13 in ways that affect the
 2. Set the bottom half-level to HRRR surface pressure, and interior half-levels midway in log-pressure between full levels.
 3. Add climatological layers above the HRRR top, and climatological ozone. Use a current CO2 value.
 
-**Getting the inversion terms.** pyrttov returns them directly: set `StoreEmisTerms` and read `EmisTermsTauSfc`, `EmisTermsRadUp` and `EmisTermsRadDown`. Each batch is run three times: as is, with humidity raised 2%, and with air temperature raised 0.2 K. No Jacobian run is needed.
+**Getting the inversion terms.** pyrttov returns them directly: set `StoreEmisTerms` and read `EmisTermsTauSfc`, `EmisTermsRadUp` and `EmisTermsRadDown`. Each batch is run as is, with humidity raised 2%, with air temperature raised 0.2 K, and with tropospheric humidity scaled by exp(-0.9, -0.6, -0.3, 0.3, 0.6) for Stage B. No Jacobian run is needed.
 
 **Which columns to run:** only those in the swath, over or within about 2 cells of water, at each cell's own view angle. Exclude view angles above about 60 degrees at first.
 
@@ -93,7 +100,7 @@ Target **v14.1**. Its profile interface differs from v13 in ways that affect the
 `p_half, p, t, q, o3, tskin, t2m, q2m, u10, v10, satzen, lat, lon, hrrr_i, hrrr_j`, with satellite, HRRR cycle and unit metadata.
 
 `rttov_out.nc`, dimensions `profile, channel`:
-`tau, l_up, l_dn, emis, rad_clear, bt_clear`, the derivatives of `tau` (as optical depth), `l_up` and `l_dn` with respect to ln(humidity) and air temperature, and the band-correction coefficients. Attributes record the coefficient file and options.
+`tau, l_up, l_dn, emis, rad_clear, bt_clear`, the derivatives of `tau` (as optical depth), `l_up` and `l_dn` with respect to ln(humidity) and air temperature, and the band-correction coefficients. For Stage B, also `q_tau, q_l_up, q_l_dn` at each shifted humidity (`lnq_node`). Attributes record the coefficient file and options.
 
 On Windows, a **surrogate** (simple absorption model) writes the same `rttov_out.nc`. All downstream code can then be tested without RTTOV. Surrogate output is labelled so it cannot be mistaken for a real retrieval.
 
@@ -237,6 +244,24 @@ On Windows, a **surrogate** (simple absorption model) writes the same `rttov_out
 - December cold bias in dry air: GFS is moister there (+17% at 5-8 mm) and reduces I5's bias from -0.83 to -0.61 K at 5-8 mm and from -0.54 to -0.50 K at 10-12 mm. At the seven buoys below 12 mm it changes nothing (-0.74 K with HRRR, -0.77 K with GFS). HRRR is not the main cause.
 - The warm offset after the humidity adjustment remains with GFS, which supports a channel mismatch rather than HRRR as its cause.
 - Four scenes, and only 8 usable buoys in the moist ones: not enough to replace HRRR as the default.
+
+**Stage B results** (13 NOAA-20 scenes, HRRR, no tuning; `scripts/compare_correction.py`). Minus ACSPO as skin on identical pixels, median (robust spread) [K]:
+
+| Vapour [mm] | Pixels | HRRR humidity | Corrected | Predicted 1 sigma | Within 2 sigma |
+|---|---|---|---|---|---|
+| 0-12 | 1,731,000 | -0.34 (0.46) | -0.06 (0.50) | 0.42 | 90% |
+| 12-20 | 2,100,000 | -0.14 (0.42) | +0.20 (0.50) | 0.44 | 95% |
+| 20-30 | 1,146,000 | -0.18 (0.48) | +0.36 (0.44) | 0.51 | 96% |
+| 30-40 | 263,000 | -0.69 (1.67) | +0.75 (0.58) | 0.71 | 89% |
+| 40-70 | 609,000 | +0.05 (2.06) | +0.78 (0.56) | 0.73 | 90% |
+
+- **Buoys, the same 112:** -0.14 (standard deviation 0.75) before, +0.05 (0.66) after; ACSPO +0.12 (0.59). Below 12 mm (39): -0.26 (0.31) to -0.13 (0.21).
+- **Fronts:** detail finer than 3 km in good pixels correlates 0.96 to 1.00 with the uncorrected SST. On 15 July (Atlantic) its size grows 37%, of which 24% is expected from the lower transmittance; the rest is unexplained. 10% of usable pixels there are flagged `humidity_suspect`, at most 1.4% elsewhere.
+- **Not better everywhere:** in 0-20 mm air the spread against ACSPO does not improve, and on 30 July (West Coast) it grows from 0.42 to 0.61 K.
+- **Remaining warm offset:** about +0.8 K against ACSPO above 30 mm. The 13 buoys there give +0.5 and +0.3 K with large scatter.
+- **GFS as the starting point** gives similar corrected results (Gulf: +0.66 (0.39) and +0.53 (0.43) K), so the choice of weather model matters much less after the correction.
+- **Averaging distance:** 6 to 40 km gives the same result at 106 buoys (0.67 to 0.68 K), so 15 km was kept.
+- The Phase 5 target of 0.6 K in humid air is met for spread against ACSPO, but not shown with buoys, which are too few there.
 
 ## 7. Validation
 

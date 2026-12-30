@@ -93,6 +93,29 @@ class Case:
         files = {k: self.viirs_dir / "viirs" / n for k, n in s["files"].items()}
         return sources.read(s["sensor"], s["source"], files, self.box, utc(s["start"]))
 
+    def fetch_mband(self):
+        """Path of the M-band file (about 235 MB) of the chosen overpass, downloaded if needed."""
+        from . import io_nasa
+        if self.cfg["source"] != "earthaccess":
+            raise ValueError("M15 and M16 are read only from source earthaccess")
+        start = utc(self.selection()["start"])
+        name = f"A{start:%Y%j.%H%M}."
+        have = [p for p in (self.viirs_dir / "mband").glob("V??02MOD.*.nc") if name in p.name]
+        if have:
+            return max(have)
+        hits = [g for g in io_nasa.search(self.sensor, "mod", start, start + timedelta(minutes=5), self.box)
+                if io_nasa.start_time(io_nasa.filename(g)) == start]
+        if not hits:
+            raise LookupError(f"no {self.sensor.nasa['mod'][0]} granule at {start:%Y-%m-%d %H:%M}")
+        return io_nasa.download(hits[:1], self.viirs_dir / "mband")[0]
+
+    def mband(self, scene):
+        """{M15, M16} brightness temperatures [K] on the 750 m pixels that the scene's I-band pixels nest in."""
+        from . import io_nasa
+        path, (rows, cols) = self.fetch_mband(), scene.window
+        half = lambda s: slice(s.start // 2, s.stop // 2)
+        return {c: io_nasa.read_bt(path, c, half(rows), half(cols)) for c in ("M15", "M16")}
+
     def hrrr_times(self, when):
         t0 = when.replace(minute=0, second=0, microsecond=0)
         return t0, t0 + timedelta(hours=1)

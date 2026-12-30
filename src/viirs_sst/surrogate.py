@@ -42,7 +42,7 @@ def solve(p_half, p, t, q, satzen, tskin, planck, line, cont, dry):
 
 def run(ds_in, channels=("I5", "M15", "M16")):
     """Build a complete rttov_out dataset from rttov_in."""
-    from .rt_interface import add_sensitivities, make_output, perturbed
+    from .rt_interface import add_sensitivities, humidity_grid, make_output, perturbed
     v0 = get_sensor(ds_in.attrs["sensor"]).i5_wavenumber
     planck = [BandPlanck(v0 + _CH[c][0]) for c in channels]
 
@@ -51,6 +51,7 @@ def run(ds_in, channels=("I5", "M15", "M16")):
         r = [solve(*a, pl, *_CH[c][1:]) for c, pl in zip(channels, planck)]
         return {k: np.stack([x[k] for x in r], 1) for k in r[0]}
 
-    terms = add_sensitivities(forward(ds_in), {n: (h, forward(d)) for n, h, d in perturbed(ds_in)})
+    base = forward(ds_in)
+    terms = humidity_grid(ds_in, base, forward) | add_sensitivities(base, {n: (h, forward(d)) for n, h, d in perturbed(ds_in)})
     return make_output(ds_in, terms, planck, channels,
                        {"rt_model": "SURROGATE", "warning": "not RTTOV; for software testing only"})

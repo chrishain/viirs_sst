@@ -68,6 +68,7 @@ def main():
     p.add_argument("--sst", default="sst_swath.nc", help="our swath file, in the case folder")
     a = p.parse_args()
     case = cli.load(a)
+    tag = a.sst.removeprefix("sst").removesuffix("_swath.nc")          # "" or "_corrected"
     ds = xr.open_dataset(case.dir / a.sst).load()
     when = datetime.fromisoformat(ds.attrs["time"])
     files = fetch(case)
@@ -125,8 +126,8 @@ def main():
         lat=ac["lat"][m], lon=ac["lon"][m], sst=ours[m], acspo=ac["sst"][m], acspo_bias=ac["bias"][m], zenith=zen[m],
         transmittance=tau[m], pwat=pwat, hrrr_tskin=tskin, wind=ac["wind"][m], uncertainty=unc[m]).items()},
         attrs={"title": "375 m SST averaged to ACSPO pixels", "sensor": case.sensor.name,
-               "acspo_files": " ".join(f.name for f in files)}).to_netcdf(case.dir / "acspo_match.nc")
-    print(plot(case, when, ac, ours, m, d, path))
+               "acspo_files": " ".join(f.name for f in files)}).to_netcdf(case.dir / f"acspo_match{tag}.nc")
+    print(plot(case, when, ac, ours, m, d, path, tag))
 
 
 def _to_grid(column, name):
@@ -136,7 +137,7 @@ def _to_grid(column, name):
     return out
 
 
-def plot(case, when, ac, ours, m, d, path):
+def plot(case, when, ac, ours, m, d, path, tag):
     x, y = HRRR_375M.ij(ac["lon"], ac["lat"])
     w = (int(np.nanmin(x)), int(np.nanmax(x)) + 1, int(np.nanmin(y)), int(np.nanmax(y)) + 1)
     k = nearest_pixels(HRRR_375M, ac["lon"], ac["lat"], w)[::4, ::4]
@@ -167,7 +168,7 @@ def plot(case, when, ac, ours, m, d, path):
     ax.spines[["top", "right"]].set_visible(False)
     fig.suptitle(f"{case.sensor.name} VIIRS, {when:%Y-%m-%d %H:%M} UTC: {m.sum():,} pixels clear in both, "
                  f"median difference {centre:+.2f} K", x=0.01, ha="left", fontsize=11)
-    out = case.dir / "plot_acspo.png"
+    out = case.dir / f"plot_acspo{tag}.png"
     fig.savefig(out, dpi=120)
     return out
 

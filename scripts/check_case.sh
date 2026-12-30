@@ -1,5 +1,5 @@
 #!/bin/bash
-# Whole chain for one case in Git Bash on Windows, with RTTOV in WSL: download, SST, ACSPO, channels, buoys.
+# Whole chain for one case in Git Bash on Windows, with RTTOV in WSL: download, SST, ACSPO, channels, buoys, corrected SST.
 #   bash scripts/check_case.sh config/case_gulf_20260627.yml [--atmosphere gfs]
 # Finished steps are skipped, so it can be rerun after an interruption. The log goes to the case folder.
 cd "$(dirname "$0")/.." && . scripts/env.sh || exit 1
@@ -17,6 +17,9 @@ steps() {
   { [ -f "$dir/sst_swath.nc" ] || python scripts/make_sst.py "$@"; } &&
   python scripts/compare_acspo.py "$@" &&
   python scripts/compare_channels.py "$@" &&
-  python scripts/compare_buoys.py "$@"
+  python scripts/compare_buoys.py "$@" &&
+  { [ -f "$dir/sst_corrected_swath.nc" ] || python scripts/make_sst.py "$@" --correct; } &&
+  python scripts/compare_acspo.py "$@" --sst sst_corrected_swath.nc &&
+  python scripts/compare_buoys.py "$@" --sst sst_corrected_swath.nc
 }
 if steps "$@" > "$dir/check.log" 2>&1; then echo "$dir done"; else echo "$dir FAILED"; tail -5 "$dir/check.log"; exit 1; fi

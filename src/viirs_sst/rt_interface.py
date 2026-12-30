@@ -144,12 +144,34 @@ OUT_VARS = {
 }
 STEP_LNQ, STEP_T = 0.02, 0.2      # perturbations used to form the derivatives
 
+# Full runs with ln(humidity) shifted by these amounts in the troposphere, for the M15/M16 correction. With these
+# six nodes the interpolated SST is within 0.02 K (I5) and 0.05 K (M16) of RTTOV in 99.9 % of 39,000 columns.
+LNQ_NODES = (-0.9, -0.6, -0.3, 0.0, 0.3, 0.6)
+GRID_VARS = {"q_tau": "tau", "q_l_up": "l_up", "q_l_dn": "l_dn"}
+Q_MAX = 0.04                      # kg/kg, above any real air; keeps the wettest runs inside check_input's limit
+
 
 def perturbed(ds):
     """Yield (name, step, rttov_in with humidity or air temperature perturbed at all levels)."""
     f = np.exp(STEP_LNQ)
     yield "dlnq", STEP_LNQ, ds.assign(q=ds.q.astype("f8") * f, q2m=ds.q2m.astype("f8") * f)
     yield "dt", STEP_T, ds.assign(t=ds.t.astype("f8") + STEP_T, t2m=ds.t2m.astype("f8") + STEP_T)
+
+
+def shift_humidity(ds, g):
+    """rttov_in with ln(humidity) raised by g below 300 hPa, fading to no change at 100 hPa.
+
+    The stratosphere has next to no effect here, and scaling it leaves the range RTTOV was trained on.
+    """
+    share = np.clip(np.log(ds.p / 100.0) / np.log(3.0), 0, 1)
+    return ds.assign(q=np.minimum(ds.q.astype("f8") * np.exp(g * share), Q_MAX),
+                     q2m=np.minimum(ds.q2m.astype("f8") * np.exp(g), Q_MAX))
+
+
+def humidity_grid(ds, base, forward):
+    """Terms at every LNQ_NODES humidity, as {name: (profile, channel, node)}. `base` is the unshifted run."""
+    runs = [base if g == 0 else forward(shift_humidity(ds, g)) for g in LNQ_NODES]
+    return {k: np.stack([r[v] for r in runs], -1) for k, v in GRID_VARS.items()}
 
 
 def add_sensitivities(terms, moved):
@@ -171,6 +193,11 @@ def make_output(ds_in, terms, planck, channels, attrs):
     ds = xr.Dataset(coords={"channel": ("channel", list(channels))})
     for k, (units, text) in OUT_VARS.items():
         ds[k] = (("profile", "channel"), np.asarray(terms[k], "f8"), {"units": units, "long_name": text})
+    if "q_tau" in terms:
+        ds["lnq_node"] = ("lnq_node", list(LNQ_NODES), {"long_name": "shift of ln(humidity) in the troposphere"})
+        for k, v in GRID_VARS.items():
+            ds[k] = (("profile", "channel", "lnq_node"), np.asarray(terms[k], "f4"),
+                     {"units": OUT_VARS[v][0], "long_name": OUT_VARS[v][1] + ", at each shifted humidity"})
     for k in ("hrrr_i", "hrrr_j", "tskin", "is_water"):
         ds[k] = ds_in[k]
     ds["rttov_channel"] = ("channel", [CHANNELS[c] for c in channels])
@@ -196,6 +223,23 @@ def closure(ds):
     return out
 
 
+def check_humidity_grid(ds):
+    """Problems with the runs at shifted humidity; none if the file has no such runs."""
+    if "q_tau" not in ds:
+        return []
+    if tuple(ds.lnq_node.values) != LNQ_NODES:
+        return ["humidity runs were made at other shifts; run RTTOV again"]
+    bad, zero = [], LNQ_NODES.index(0.0)
+    for k, v in GRID_VARS.items():
+        if not np.isfinite(ds[k].values).all():
+            bad.append(f"{k} has non-finite values")
+        elif not np.allclose(ds[k].values[..., zero], ds[v].values, rtol=1e-5):
+            bad.append(f"{k} at zero shift differs from {v}")
+    if not (np.diff(ds.q_tau.values, axis=-1) < 0).all():
+        bad.append("transmittance does not fall as humidity rises")
+    return bad
+
+
 def check_output(ds, ds_in=None, tol=0.01):
     """Return a list of problems with rttov_out; empty means it is safe to use."""
     missing = [k for k in (*OUT_VARS, "hrrr_i", "hrrr_j", "tskin", "planck_wavenumber") if k not in ds.variables]
@@ -217,4 +261,4 @@ def check_output(ds, ds_in=None, tol=0.01):
         worst = np.abs(closure(ds)).max(axis=0)
         bad += [f"{c}: terms rebuild BT only to {w:.3f} K (limit {tol})"
                 for c, w in zip(ds.channel.values, worst) if w > tol]
-    return bad
+    return bad + check_humidity_grid(ds)

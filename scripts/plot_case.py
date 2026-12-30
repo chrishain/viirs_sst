@@ -61,6 +61,7 @@ def panel(fig, ax, data, title, lon, lat, land, cloud=None, label="K", **kw):
 
 
 p = cli.case_parser(__doc__)
+p.add_argument("--corrected", action="store_true", help="plot the SST made with make_sst.py --correct")
 p.add_argument("--surrogate", action="store_true", help="plot the TESTING ONLY SST made with the surrogate")
 p.add_argument("--bt-only", action="store_true", help="plot only brightness temperature")
 p.add_argument("--zoom", nargs=4, type=float, metavar=("LON0", "LON1", "LAT0", "LAT1"))
@@ -71,9 +72,9 @@ p.add_argument("--out", help="output PNG")
 a = p.parse_args()
 
 case = cli.load(a)
-tag = "_SURROGATE" if a.surrogate else ""
+tag = ("_corrected" if a.corrected else "") + ("_SURROGATE" if a.surrogate else "")
 path = case.dir / f"sst{tag}_swath.nc"
-bt_only = a.bt_only or (not path.exists() and not a.surrogate)
+bt_only = a.bt_only or (not path.exists() and not a.surrogate and not a.corrected)
 if bt_only:
     scene = case.scene()
     v = {"lat": scene.lat, "lon": scene.lon, "bt": scene.bt}

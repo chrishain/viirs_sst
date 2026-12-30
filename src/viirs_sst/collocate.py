@@ -34,6 +34,7 @@ def to_pixels(out, lon, lat, channel="I5", max_gap_cells=5):
     # Optical depth varies more linearly than transmittance.
     data = {k: (-np.log(d.tau.values) if k == "od" else d[k].values) for k in FIELDS}
     data["tskin"] = out.tskin.values
+    data |= {k: out[k].values for k in ("lnq", "sigma_lnq", "suspect") if k in out}      # present after humidity.apply
     res = {}
     for k, v in data.items():
         g = np.zeros(shape)

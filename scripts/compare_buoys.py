@@ -122,12 +122,14 @@ class Field:
 
 def main():
     p = cli.case_parser(__doc__)
+    p.add_argument("--sst", default="sst_swath.nc", help="our swath file, in the case folder")
     p.add_argument("--hours", type=float, default=1.0, help="largest time difference (default 1)")
     a = p.parse_args()
+    tag = a.sst.removeprefix("sst").removesuffix("_swath.nc")          # "" or "_corrected"
     global HOURS
     HOURS = a.hours
     case = cli.load(a)
-    ds = xr.open_dataset(case.dir / "sst_swath.nc").load()
+    ds = xr.open_dataset(case.dir / a.sst).load()
     when = datetime.fromisoformat(ds.attrs["time"]).replace(tzinfo=None)
     folder = case.dir.parent / "buoys"
     folder.mkdir(exist_ok=True)
@@ -188,7 +190,7 @@ def main():
                 d = d[np.isfinite(d)]
                 line += f"{c:>9s} {np.median(d):+.2f} ({d.std():.2f}) n={d.size}" if d.size else ""
             print(f"{title:17s}{line}")
-    with open(case.dir / "buoy_match.csv", "w", newline="") as f:
+    with open(case.dir / f"buoy_match{tag}.csv", "w", newline="") as f:
         w = csv.DictWriter(f, rows[0])
         w.writeheader()
         w.writerows(rows)
