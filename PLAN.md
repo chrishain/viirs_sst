@@ -1,6 +1,6 @@
 # Plan: 375 m SST from VIIRS I5 over the HRRR domain
 
-Status, 2026-12-29: Phases 0 to 2 done on Windows. The Phase 3 driver is written but has not been run with RTTOV. Items marked **[verify]** are not confirmed and have a check assigned to a phase.
+Status, 2026-12-30: Phases 0 to 3 done. RTTOV 14.1 runs in WSL on the same PC. Ten NOAA-20 scenes have been compared with ACSPO and buoys. Next is Stage B, which moist scenes need; its warm offset has been traced to a mismatch between M15 and the other two channels, cause not yet settled. Items marked **[verify]** are not confirmed and have a check assigned to a phase.
 
 ## 1. Summary
 
@@ -53,7 +53,7 @@ M15/M16 noise is only 0.02-0.03 K at 300 K, so they constrain the correction wel
 | VIIRS, default | NASA Level-1B through earthaccess: `V??02IMG`, `V??03IMG`, `CLDMSK_L2_VIIRS_*` | Suomi NPP, NOAA-20, NOAA-21, whole missions. Earthdata login to download. 6-minute granules |
 | VIIRS, alternative | NOAA SDR on AWS: `VIIRS-I5-SDR`, `VIIRS-IMG-GEO-TC`, `VIIRS-JRR-CloudMask` | NOAA-20 and NOAA-21; no login. Cloud mask only from September 2026. ~85 s granules; one is used per case, so a large box may be only partly covered |
 | Cloud mask | NASA: 375 m for Suomi NPP and NOAA-20 (v2), 750 m for NOAA-21 (v1). NOAA: 750 m | |
-| M15, M16 | `V??02MOD`, `V??03MOD` | Stage B; reader not written yet |
+| M15, M16 | `V??02MOD`, `V??03MOD` | Read by the I-band reader; used so far only in `scripts/compare_channels.py` |
 | Atmosphere | HRRR `wrfnat` f00, `noaa-hrrr-bdp-pds` | 50 hybrid levels: PRES, TMP, SPFH. Also surface PRES, TMP, LAND, ICEC, 2 m T/q, 10 m wind |
 | Water mask | `land_water_mask` in the NASA geolocation file | 375 m. The NOAA files have none, so HRRR's 3 km mask is used there and the pixels are flagged |
 | Benchmark SST | ACSPO L2P v2.80, NOAA-20/21 (PO.DAAC) | 750 m; comparison only, never an input |
@@ -143,7 +143,7 @@ On Windows, a **surrogate** (simple absorption model) writes the same `rttov_out
 - HRRR grid matches ecCodes coordinates to far better than 1 m.
 - 2x2 I-band pixels nest in M-band pixels to within 20 m, so the 750 m cloud mask maps on directly.
 - I5 and the HRRR coastline line up best at zero shift, so registration is good to within one 3 km cell.
-- `rttov_in.nc`: 50,689 columns, 63 layers. Not yet read by RTTOV.
+- `rttov_in.nc`: 50,689 columns, 63 layers. RTTOV has since read all four current cases.
 
 **Phase 2 results**
 - Simulated scene with a 6 K front: SST recovered within 0.01 K without noise; with noise, scatter matches the predicted uncertainty within 3%.
@@ -151,6 +151,75 @@ On Windows, a **surrogate** (simple absorption model) writes the same `rttov_out
 - Four real sensor/source combinations run end to end **with the surrogate, so their SST values mean nothing scientifically**: NOAA-20 (NASA and NOAA files), NOAA-21 and Suomi NPP.
 - The same NOAA-20 scene from NASA and NOAA gives SST 0.05 K apart (median).
 - NASA's 375 m cloud mask has false cloud on one detector row per scan for NOAA-20. It is corrected on reading; without that, 10% of good pixels were lost.
+
+**Phase 3 results** (RTTOV 14.1, 54-level v13 predictors, IREMIS, in WSL)
+- All driver checks pass for NOAA-20 (NASA and NOAA files), NOAA-21 and Suomi NPP. 1 and 8 threads give identical results. Each case takes under 5 s.
+- SST minus HRRR skin temperature, good pixels: median +0.02 K (NOAA-20), +0.02 K (NOAA-21), +0.08 K (Suomi NPP); robust spread about 1.0 K. HRRR does not resolve the fronts, and it is not independent proof of accuracy.
+- NOAA-21 minus NOAA-20, about 1 h apart: median +0.06 K, robust spread 0.43 K.
+- Median predicted uncertainty 0.48 to 0.58 K.
+- ISEM instead of IREMIS raises simulated I5 BT by 0.13 K on average (0.02 to 0.35 K), so the choice of emissivity model matters at the 0.1 K level.
+- A few very dry columns in the March case fall below the humidity range of the coefficients, and RTTOV prints warnings for them.
+
+**First ACSPO comparison** (NOAA-20, 2026-12-22 18:26 UTC, 593,213 pixels of 750 m clear in both; `scripts/compare_acspo.py`)
+- Our SST minus ACSPO: median -0.19 K, robust spread 0.54 K. Expected offset for skin minus sub-skin is about -0.17 K. HRRR skin temperature minus ACSPO on the same pixels: -0.29 K, spread 0.87 K.
+- The median hides a regional pattern. After the skin adjustment, the difference runs from -0.5 to -0.8 K where HRRR water vapour is below 12 mm to +0.4 to +0.7 K above 18 mm.
+- Moist side: a 7 to 9% reduction of HRRR humidity would remove it, which is a plausible model error.
+- Dry side: humidity would have to rise 22 to 65%, which is not plausible. I5 calibration at low temperature, emissivity, or ACSPO itself are open candidates. See the channel test below.
+- Cloud screening: 37.5% of water pixels clear in both, 4.9% only in ours, 9.4% only in ACSPO.
+
+**Channel test on the same scene** (439,636 pixels of 750 m; `scripts/compare_channels.py`). Median SST minus ACSPO, after the skin adjustment [K]:
+
+| HRRR water vapour | I5 | M15 | M16 | M15+M16 solving for humidity | I5 with that humidity |
+|---|---|---|---|---|---|
+| below 8 mm | -0.83 | -0.57 | -0.90 | +0.14 | +0.14 |
+| 10-12 mm | -0.54 | -0.34 | -0.59 | +0.11 | +0.10 |
+| 15-18 mm | +0.22 | +0.31 | +0.20 | +0.52 | +0.50 |
+| above 22 mm | +0.71 | +0.70 | +0.80 | +0.57 | +0.52 |
+| all: median / robust spread | -0.01 / 0.55 | +0.13 / 0.44 | -0.05 / 0.59 | +0.46 / 0.23 | +0.43 / 0.27 |
+
+- **I5 is not the cause.** M15 and M16 show the same pattern, and I5 agrees with them within about 0.05 K once all share one humidity.
+- One humidity factor from M15 and M16 cuts the spread by half, which supports Stage B. It leaves an offset of about +0.45 K.
+- That offset is sensitive to calibration: M16 reading 0.1 K higher would lower the result by about 0.24 K, so a 0.2 K relative M15/M16 bias (instrument or RTTOV) would explain all of it. Stage B must estimate this bias first.
+- In dry air the fit asks for 30% or more extra humidity, which is not believable as a humidity error. A relative channel bias would produce the same signal.
+- ACSPO also uses M15 and M16, so better agreement with it is partly built in. Buoys are the independent test.
+
+**Buoy test on the same scene** (16 moorings and 3 drifters clear in both products, within 1 h and 1.5 km; `scripts/compare_buoys.py`). Median satellite minus buoy, with 0.17 K added to our skin SSTs, and standard deviation [K]:
+
+| HRRR water vapour | Buoys | I5 | ACSPO | I5 with M15/M16 humidity |
+|---|---|---|---|---|
+| below 12 mm | 7 | -0.74 (0.36) | +0.05 (0.28) | +0.00 (0.18) |
+| 12-16 mm | 10 | -0.06 (0.44) | +0.15 (0.25) | +0.26 (0.07), 8 buoys |
+| 16 mm and above | 2 | +0.35 (0.33) | -0.27 (0.07) | +0.22 (0.01) |
+| all | 19 | -0.21 (0.53) | +0.05 (0.27) | +0.16 (0.18), 17 buoys |
+
+- **The cold bias in dry air is ours, not ACSPO's, on this scene.** (The June and July scenes below do not repeat it.) All 7 buoys there are warmer than our SST, by 0.2 to 1.3 K.
+- The cause is still open. It is in all three channels, so I5 calibration alone cannot explain it. Candidates: HRRR humidity or air temperature over cold water, emissivity, or an error in our RTTOV inputs.
+- The M15/M16 humidity adjustment brings I5 to a smaller spread than ACSPO's, using data independent of ACSPO, but reads about 0.2 K warm. Nothing has been tuned.
+- Moist air is undecided: only 2 drifters. Most moorings are coastal, and all of this is one daytime scene.
+
+**June and July 2026** (nine NOAA-20 daytime scenes, three each in the Atlantic, Gulf and off the West Coast; 66 buoy matches; `scripts/check_case.sh`, `scripts/pool_checks.py`). Median satellite minus buoy, +0.17 K added to our skin SSTs, and standard deviation [K]:
+
+| Region | Matches | I5 | ACSPO | I5 with M15/M16 humidity |
+|---|---|---|---|---|
+| West Coast | 31 | +0.04 (0.32) | +0.50 (0.35) | +0.36 (0.37) |
+| West Coast, below 16 mm, wind above 7 m/s | 8 | -0.12 (0.17) | +0.67 (0.39) | +0.25 (0.41) |
+| all, vapour 30-60 mm | 14 | -0.35 (1.85) | -0.42 (1.07) | +0.50 (1.19) |
+| all | 66 | -0.07 (0.99) | +0.19 (0.71) | +0.41 (0.83), 64 matches |
+
+- **The dry-air cold bias is not general.** West Coast SST is again 0.6 to 1.2 K below ACSPO at 8-12 mm, but there the buoys agree with us, including in wind strong enough to rule out surface warming. An error common to all our RTTOV runs would show in both places, so the December bias more likely belongs to that scene's atmosphere (HRRR in cold offshore flow). Not yet tested.
+- **I5 alone is not usable in moist air.** In the Gulf the spread against ACSPO is 1.4 to 3.5 K. The predicted uncertainty says so: 2.3 to 2.9 K there, 0.4 to 0.5 K off the West Coast. 83 to 99% of differences are within twice the prediction in all ten scenes.
+- **The M15/M16 humidity adjustment cuts the Gulf spread to 0.4 to 0.7 K, but leaves it 0.8 to 1.2 K warm.** The offset grows with water vapour (about 0 to +1.1 K), so one fixed M15/M16 calibration bias does not describe it. It does not help on the West Coast.
+- NASA's cloud mask with our quality 3 test rejects 12 to 35% of water pixels that ACSPO keeps.
+- ACSPO for NOAA-21 was not found at PO.DAAC for the dates tried, so these checks use NOAA-20.
+- Limits: daytime only, few buoys in moist air (9 in the Gulf), and many buoys near the coast.
+
+**Why the humidity adjustment runs warm** (30,000 pixels from the ten scenes, RTTOV rerun at 17 humidities and with changed profiles; ACSPO as the reference, 66 buoys as an independent check). Nothing was tuned.
+- **Straight-line humidity step:** the adjustment in `compare_channels.py` extrapolates linearly. Solving exactly lowers the offset by 0.15 to 0.25 K above 22 mm (Gulf-like air: +1.14 to +0.98 K). A real flaw, but a small part. If HRRR were 30% too dry in very moist air the linear step would fail by several kelvin, so Stage B must solve it exactly.
+- **HRRR profile errors:** 1 K of air temperature gives at most 0.13 K. Vapour 10% higher only below 850 hPa makes the result colder. Vapour 30% higher only above 700 hPa gives +0.4 K at 40-48 mm, not enough on its own, and it would have to occur in every moist scene.
+- **What is left:** once humidity makes M15 match ACSPO, M16 and I5 both read 0.2 to 0.3 K colder than RTTOV predicts over warm, moist water, and about 0 over cool West Coast water. A 0.1 K error in M16 moves the result by 0.2 to 0.4 K, more as vapour rises, which is why the offset grows.
+- **Two causes fit:** (a) RTTOV absorbing about 6 to 7% too little in M16 and I5 relative to M15 (rms misfit 0.24 to 0.12 K), or (b) a relative calibration error of about 0.2 K (to 0.15 K). (a) fits somewhat better but this does not prove it, because warm water and moist air occur together.
+- **Buoys:** exact solution +0.29 K overall and +0.77 K above 30 mm (12 buoys). With (a) +0.08 and -0.05 K; with (b) -0.12 and +0.10 K. They support a channel mismatch but cannot choose between causes.
+- **To separate them:** warm water under dry air, and the same water seen at different view angles.
 
 ## 7. Validation
 

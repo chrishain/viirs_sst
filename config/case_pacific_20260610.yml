@@ -1,0 +1,8 @@
+name: pacific_20260610
+sensor: n20              # snpp | n20 | n21      (or --sensor on the command line)
+source: earthaccess      # earthaccess | aws     (or --source)
+window: ["2026-06-10T20:58", "2026-06-10T21:12"]   # UTC; the best overpass in it is used
+box: [-128.0, -117.0, 32.0, 46.0]         # lon0, lon1, lat0, lat1
+max_satzen: 60.0
+water_buffer_cells: 2
+co2_ppmv: 428.0

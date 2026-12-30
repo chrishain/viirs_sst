@@ -1,7 +1,9 @@
 # VIIRS I5 375 m SST
 
-Design and phases: [PLAN.md](PLAN.md). Everything except the RTTOV run itself has been tested. The RTTOV driver has
-only been tested against an imitation of pyrttov.
+Design and phases: [PLAN.md](PLAN.md). The whole chain, including RTTOV 14.1, has been run for all three
+sensors. Ten NOAA-20 scenes have been compared with NOAA's ACSPO SST and
+buoys (see PLAN.md). I5 alone works in dry to moderate air; in moist air (above about 30 mm of water vapour) errors of
+several K are normal until the planned M15/M16 correction is built. Check `sst_uncertainty`.
 
 ## Setup
 
@@ -30,7 +32,12 @@ cloud masks only from September 2026.
     python scripts/get_case.py $C --sensor n20      # VIIRS (about 700 MB) and HRRR
     python scripts/make_rttov_input.py $C --sensor n20
 
-On Linux, with RTTOV v14 and its Python wrapper built (try `--limit 1000` first):
+On this PC RTTOV is in WSL, and one command runs it in place:
+
+    wsl.exe -d Ubuntu-24.04 -- bash scripts/run_rttov_wsl.sh data/gulfstream_20261222/n20_earthaccess
+
+In Git Bash, put `MSYS_NO_PATHCONV=1` before it. On another Linux machine with RTTOV v14 and its Python wrapper built
+(try `--limit 1000` first):
 
     python linux/run_rttov.py rttov_in.nc rttov_out.nc \
         --coef <RTTOV>/rtcoef_rttov14/rttov13pred54L/<rtcoef file for the sensor> \
@@ -51,6 +58,23 @@ fronts).
 
 Draws raw I5 brightness temperature and SST on one color scale, SST minus BT, and quality level. `--range MIN MAX` fixes
 the color limits so cases can be compared. PNGs are written to the case folder.
+
+## Comparing with ACSPO
+
+    python scripts/compare_acspo.py $C --sensor n20
+
+Downloads NOAA's 750 m SST for the same overpass (about 50 MB, Earthdata login), prints statistics by water vapour, view
+angle, temperature and wind, and writes `acspo_match.nc` and `plot_acspo.png` to the case folder.
+
+`python scripts/compare_channels.py $C --sensor n20` then repeats the retrieval with M15 and M16 (about 260 MB more), to
+show whether a difference belongs to I5 or to the atmosphere.
+
+`python scripts/compare_buoys.py $C --sensor n20` checks both products against NDBC moorings (recent reports or the monthly archive)
+and iQuam drifters. The iQuam file is about 450 MB a month; the script says where to put it.
+
+`bash scripts/check_case.sh $C` runs everything for one case (Git Bash, RTTOV in WSL), and
+`python scripts/pool_checks.py 'data/*_20260[67]*/n20_earthaccess'` combines cases. `scripts/rank_acspo.py` finds clear days
+for any archived date.
 
 ## Testing without RTTOV
 
