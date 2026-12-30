@@ -182,3 +182,28 @@ def test_gfs_window_covers_every_hrrr_column():
     lon, lat = HRRR.lonlat(*np.meshgrid(np.arange(i0, i1), np.arange(j0, j1)))
     _, _, w = io_gfs.corners(gfs, lon.ravel(), lat.ravel())
     assert w.min() >= 0 and np.allclose(w.sum(0), 1)
+
+
+def test_night_cloud_mask_uses_750m(tmp_path):
+    import netCDF4
+    from viirs_sst.io_nasa import read_cloud
+    coarse = np.array([[3, 0], [1, 2]] * 16, "i1")                      # NASA order: 3 clear
+    def make(name, fine):
+        with netCDF4.Dataset(tmp_path / name, "w") as f:
+            for g, v, n in (("geophysical_data", coarse, ("a", "b")), ("geophysical_data_hires", fine, ("c", "d"))):
+                if v is None:
+                    continue
+                g = f.createGroup(g)
+                for d, s in zip(n, v.shape):
+                    g.createDimension(d, s)
+                g.createVariable("Integer_Cloud_Mask", "i1", n, fill_value=False)[:] = v
+        return read_cloud(tmp_path / name, slice(0, 64), slice(0, 4))
+    want = np.repeat(np.repeat(3 - coarse, 2, 0), 2, 1)
+    night, label = make("night.nc", np.full((64, 4), -15, "i1"))
+    assert (night == want).all() and label.endswith("750 m")
+    old, label = make("n21.nc", None)
+    assert (old == want).all() and label.endswith("CLDMSK 750 m")
+    fine = np.full((64, 4), 3, "i1")
+    fine[:32] = -1                                                       # half the granule in the dark
+    mixed, label = make("mixed.nc", fine)
+    assert (mixed[:32] == want[:32]).all() and (mixed[32:] == 0).all() and "375 m and 750 m" in label

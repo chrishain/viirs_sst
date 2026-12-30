@@ -62,12 +62,16 @@ def satzen_on_hrrr(geo, i, j, step=2):
     return np.where(n > 0, total / np.maximum(n, 1), np.nan).reshape(ny, nx)
 
 
-def make_input(hrrr, geo, max_satzen, buffer_cells, co2_ppmv):
-    """Select columns in the swath over or near water and build the RTTOV input dataset."""
+def make_input(hrrr, geo, max_satzen, buffer_cells, co2_ppmv, wanted=None):
+    """Select columns in the swath over or near water and build the RTTOV input dataset.
+
+    `wanted` (j, i) can leave out more columns, such as cloudy ones."""
     satzen = satzen_on_hrrr(geo, hrrr.i.values, hrrr.j.values)
     water = hrrr.land.values < 0.5
     near = binary_dilation(water, np.ones((3, 3), bool), iterations=buffer_cells) if buffer_cells else water
     pick = near & (satzen <= max_satzen)      # NaN compares False
+    if wanted is not None:
+        pick &= wanted
     if not pick.any():
         raise ValueError("no HRRR columns selected")
     jj, ii = np.nonzero(pick)

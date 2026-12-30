@@ -309,3 +309,32 @@ On Windows, a **surrogate** (simple absorption model) writes the same `rttov_out
 - Suomi NPP end of data: https://www.earthdata.nasa.gov/data/alerts-outages/suomi-npp-observations-cease-november-2-2026
 - RRFS/HRRR Q&A: https://www.weather.gov/media/wrn/calendar/RRFS_REF-Webinar&RegistrationFormQANotes.pdf
 - ACSPO NOAA-21 L2P: https://podaac.jpl.nasa.gov/dataset/N21-VIIRS-L2P-ACSPO-v2.80
+
+## Regional composites (Gulf of Mexico test)
+
+`process_region.py` puts every scene of a region on one fixed 375 m grid, with the humidity correction.
+`make_composite.py` then gives each cell its newest good night SST from the target day and the 7 days before it.
+Quality 2 is used only where a cell has no good value in the period. A value over 2 K below the cell's median is passed
+over as probable cloud unless another pass within 36 hours agrees with it. Age, source scene, uncertainty, number of good
+values and their spread are kept for every cell.
+
+Test: 1 July 2026, 24 June to 1 July, Suomi NPP, NOAA-20 and NOAA-21 (118 granules, 101 with usable area, 81 GB, 70 minutes
+of processing on the PC). HRRR ends near 24 N, so the southern Gulf is not covered.
+
+Night only is the default because of the results below; `--use all` gives day and night.
+
+| | Day and night | Night only (default) |
+|---|---|---|
+| Sea cells filled / with good values | 99.9% / 97.1% | 99.9% / 97.1% |
+| Filled from the target day / the day before | 81% / 16% | 65% / 27% |
+| Minus daily mean of 21 buoys, as skin: median (sd) | +0.66 K (1.03) | -0.27 K (0.77) |
+| Cells above 309 K | 0.8% | 0.07% |
+
+- Single scenes against buoys (316 matches, evenly clear spots only): median +0.07 K, robust sd 0.54 K. By satellite, night is -0.08 to +0.09 K
+  and day is +0.24 to +0.32 K.
+- The satellites agree within 0.15 K in the median. Single cells differ by 0.7 to 1.0 K (robust sd), which is mostly noise:
+  moist air amplifies the I5 noise.
+- Day minus night grows from +0.6 K at 5-7 m/s to +1.8 K below 2 m/s, as real surface warming does. But the hottest cells
+  (over 308 K, 1.8% of the map) are 5-6 K above the night value, mostly at 45-57 degrees view angle in winds of 2-3 m/s. Warming
+  alone does not explain that, so retrieval error adds to it. Open.
+- NASA's 375 m cloud mask has no values at night. The 750 m mask is used there, and for NOAA-21.

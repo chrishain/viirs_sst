@@ -100,3 +100,17 @@ The surrogate is a rough absorption model. Its files are named `*_SURROGATE*` an
 `scripts/scan_clear_days.py` shortlists days from HRRR cloud cover; `scripts/rank_overpasses.py` then ranks them with the
 VIIRS cloud mask (NOAA files, so September 2026 onward). Do not rely on the first alone: HRRR called one scene 89% clear
 that VIIRS showed to be 66% cloudy.
+
+## Composites of a region
+
+```
+python scripts/process_region.py config/region_gulf.yml --start 2026-06-24 --end 2026-07-01   # every scene; can be stopped and rerun
+python scripts/make_composite.py config/region_gulf.yml --date 2026-07-01                     # newest good night value of the last 8 days
+python scripts/plot_composite.py data/gulf/composite/gulf_20260701_8d_night.nc
+python scripts/check_composite.py config/region_gulf.yml --date 2026-07-01                    # against buoys and between satellites
+```
+
+Only night passes are used by default, as daytime values carry surface warming and larger errors; `--use all` (or `day`)
+on `make_composite.py` changes that. `--days` and `--sensors` change the period and satellites.
+A scene takes about 35 s and 0.7 GB of disk; one job needs up to 5 GB of memory. On Windows RTTOV runs through WSL
+(`VIIRS_SST_WSL` names the distribution). Rules and results are in `PLAN.md`.

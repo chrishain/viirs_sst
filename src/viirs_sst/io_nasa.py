@@ -138,22 +138,27 @@ def read_bt(path, band="I05", rows=slice(None), cols=slice(None)):
 def read_cloud(path, rows=slice(None), cols=slice(None)):
     """Cloud class on the I-band grid: 0 clear, 1 probably clear, 2 probably cloudy, 3 cloudy, 255 none.
 
-    NASA's own numbering runs the other way (3 = clear). The 375 m mask is used where present.
+    NASA's own numbering runs the other way (3 = clear). The 375 m mask is used where it has values; it has
+    none at night, and NOAA-21 files have none at all, so the 750 m mask fills in.
     """
+    def classes(v):
+        return np.where((v >= 0) & (v <= 3), 3 - v.astype("i2"), 255).astype("u1")
+
     with netCDF4.Dataset(path) as f:
+        fine = None
         if "geophysical_data_hires" in f.groups:
-            m = _raw(f, "geophysical_data_hires/Integer_Cloud_Mask", rows, cols)
-            source = "NASA CLDMSK 375 m"
-        else:
-            v = f["geophysical_data/Integer_Cloud_Mask"]
-            v.set_auto_maskandscale(False)
-            m = np.repeat(np.repeat(v[:], 2, 0), 2, 1)[rows, cols]
-            source = "NASA CLDMSK 750 m"
-    m = m.astype("i2")
-    cloud = np.where((m >= 0) & (m <= 3), 3 - m, 255).astype("u1")
-    if source.endswith("375 m"):
-        fix_scan_edge(cloud, rows.start or 0)
-    return cloud, source
+            fine = classes(_raw(f, "geophysical_data_hires/Integer_Cloud_Mask", rows, cols))
+            if (fine != 255).any():
+                fix_scan_edge(fine, rows.start or 0)
+        v = f["geophysical_data/Integer_Cloud_Mask"]
+        v.set_auto_maskandscale(False)
+        coarse = classes(np.repeat(np.repeat(v[:], 2, 0), 2, 1)[rows, cols])
+    if fine is None or not (fine != 255).any():
+        return coarse, "NASA CLDMSK 750 m"
+    gaps = fine == 255
+    cloud = np.where(gaps, coarse, fine)
+    used = np.mean(gaps & (coarse != 255))
+    return cloud, "NASA CLDMSK 375 m" + (" and 750 m" if used > 0.01 else "")
 
 
 ARTEFACT_DETECTOR = 28

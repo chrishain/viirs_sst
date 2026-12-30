@@ -1,0 +1,11 @@
+# A region processed every day and composited. See scripts/process_region.py and scripts/make_composite.py
+name: gulf
+sensors: [snpp, n20, n21]
+box: [-98.0, -80.5, 24.0, 31.0]         # lon0, lon1, lat0, lat1; HRRR ends near 24 N here
+min_coverage: 0.03       # skip granules covering less of the box than this
+max_satzen: 60.0
+water_buffer_cells: 2
+co2_ppmv: 428.0
+composite:
+  days: 8                # the target day and the 7 before it
+  use: night             # night | day | all

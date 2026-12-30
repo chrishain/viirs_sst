@@ -42,7 +42,7 @@ def swath(scene, out, max_satzen, mask_options=None, error_options=None, hrrr_la
     ds["lat"] = (("line", "pixel"), scene.lat, {"units": "degrees_north"})
     ds["lon"] = (("line", "pixel"), scene.lon, {"units": "degrees_east"})
     ds.attrs = {"title": "VIIRS I5 375 m sea surface skin temperature", "sensor": get_sensor(scene.sensor).name,
-                "viirs_source": scene.source, "time": scene.time.isoformat(), "cloud_mask": scene.cloud_source,
+                "viirs_source": scene.source, "time": scene.time.isoformat(), "solar_zenith": round(float(np.nanmedian(scene.solzen)), 1), "cloud_mask": scene.cloud_source,
                 **{k: v for k, v in out.attrs.items() if k in
                    ("case", "rt_model", "rttov_coefficients", "hrrr_cycles", "warning", "humidity")}}
     return ds
